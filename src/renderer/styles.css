@@ -1,0 +1,291 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 300px;
+  height: 360px;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  position: relative;
+  width: 300px;
+  height: 360px;
+}
+
+#pet-canvas {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 300px;
+  height: 360px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  cursor: grab;
+}
+#pet-canvas:active { cursor: grabbing; }
+
+/* ── RPG Dialog Box ──────────────────────────────────────────────────── */
+#bubble-container {
+  position: absolute;
+  top: 0;
+  bottom: 140px;
+  left: 0;
+  width: 300px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#bubble {
+  position: absolute;
+  bottom: 0;
+  left: 8px;
+  right: 8px;
+  background: linear-gradient(180deg, #1e2235 0%, #171a2c 100%);
+  border: 2px solid #4ade80;
+  border-radius: 8px;
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.55),
+    0 0 0 1px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(74, 222, 128, 0.08);
+  font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #e4e4e7;
+  white-space: normal;
+  word-wrap: break-word;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+  transform-origin: bottom center;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+#bubble.hidden {
+  opacity: 0;
+  transform: scale(0.88) translateY(12px);
+  pointer-events: none;
+}
+
+#bubble.visible {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  pointer-events: auto;
+}
+
+/* ── Header ──────────────────────────────────────────────────────────── */
+#bubble-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  background: rgba(74, 222, 128, 0.07);
+  border-bottom: 1px solid rgba(74, 222, 128, 0.12);
+  flex-shrink: 0;
+}
+
+#bubble-name {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fbbf24;
+}
+
+#bubble-close {
+  font-size: 11px;
+  color: #4b5563;
+  cursor: pointer;
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.15s;
+}
+
+#bubble-close:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.12);
+}
+
+/* ── Body ────────────────────────────────────────────────────────────── */
+#bubble-body {
+  padding: 8px 10px;
+  flex: 1;
+  overflow-y: auto;
+  max-height: 130px;
+}
+
+#bubble-body::-webkit-scrollbar { width: 4px; }
+#bubble-body::-webkit-scrollbar-track { background: transparent; }
+#bubble-body::-webkit-scrollbar-thumb {
+  background: rgba(74, 222, 128, 0.2);
+  border-radius: 2px;
+}
+
+#bubble-text {
+  min-height: 16px;
+  font-weight: 500;
+  color: #f0f0f5;
+  line-height: 1.5;
+}
+
+/* ── History ─────────────────────────────────────────────────────────── */
+#bubble-history {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.bubble-history-item {
+  font-size: 11px;
+  line-height: 1.3;
+  padding: 3px 0 3px 8px;
+  border-left: 2px solid rgba(74, 222, 128, 0.25);
+  color: #9ca3af;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bubble-history-item.user {
+  border-left-color: #60a5fa;
+  color: #93c5fd;
+}
+
+/* ── Reply Form ──────────────────────────────────────────────────────── */
+#bubble-reply-form {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px 8px;
+  border-top: 1px solid rgba(74, 222, 128, 0.1);
+  flex-shrink: 0;
+}
+
+#bubble-reply-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  border-radius: 6px;
+  border: 1.5px solid #374151;
+  background: #111827;
+  padding: 0 8px;
+  font-size: 12px;
+  font-family: inherit;
+  color: #e4e4e7;
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+#bubble-reply-input::placeholder { color: #4b5563; }
+
+#bubble-reply-input:focus {
+  border-color: #4ade80;
+  box-shadow: 0 0 0 2px rgba(74, 222, 128, 0.12);
+}
+
+#bubble-reply-send {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 6px;
+  background: #4ade80;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  line-height: 1;
+  transition: background 0.15s;
+}
+
+#bubble-reply-send:hover { background: #22c55e; }
+
+#bubble-reply-send:disabled {
+  background: #374151;
+  color: #6b7280;
+  cursor: default;
+}
+
+/* ── Pixel theme variant ─────────────────────────────────────────────── */
+#bubble.theme-pixel {
+  border-radius: 4px;
+  border: 3px solid #4ade80;
+  box-shadow:
+    4px 4px 0 0 rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(74, 222, 128, 0.12);
+  font-family: Menlo, Monaco, 'Courier New', monospace;
+  font-size: 11px;
+}
+
+#bubble.theme-pixel #bubble-header {
+  border-bottom: 2px solid rgba(74, 222, 128, 0.2);
+}
+
+#bubble.theme-pixel #bubble-reply-input,
+#bubble.theme-pixel #bubble-reply-send {
+  border-radius: 3px;
+}
+
+/* ── Neon theme variant ──────────────────────────────────────────────── */
+#bubble.theme-neon {
+  border-color: #06b6d4;
+  background: linear-gradient(180deg, #0c1425 0%, #0a0f1f 100%);
+  box-shadow:
+    0 4px 24px rgba(0, 0, 0, 0.5),
+    0 0 16px rgba(6, 182, 212, 0.12);
+}
+
+#bubble.theme-neon #bubble-header {
+  background: rgba(6, 182, 212, 0.06);
+  border-bottom-color: rgba(6, 182, 212, 0.12);
+}
+
+#bubble.theme-neon #bubble-name {
+  color: #22d3ee;
+  text-shadow: 0 0 8px rgba(34, 211, 238, 0.35);
+}
+
+#bubble.theme-neon .bubble-history-item {
+  border-left-color: rgba(6, 182, 212, 0.3);
+}
+
+#bubble.theme-neon .bubble-history-item.user {
+  border-left-color: #a78bfa;
+  color: #c4b5fd;
+}
+
+#bubble.theme-neon #bubble-reply-input {
+  border-color: #1e3a5f;
+  background: #0a1929;
+}
+
+#bubble.theme-neon #bubble-reply-input:focus {
+  border-color: #06b6d4;
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.12);
+}
+
+#bubble.theme-neon #bubble-reply-send {
+  background: #06b6d4;
+}
+
+#bubble.theme-neon #bubble-reply-send:hover {
+  background: #0891b2;
+}
+
+/* ── Heart / star particle animation ─────────────────────────────────── */
+@keyframes floatHeart {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to   { opacity: 0; transform: translateY(-52px) scale(1.4); }
+}

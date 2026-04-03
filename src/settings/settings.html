@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Yoshi Settings</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+      font-size: 13px; background: #0f1117; color: #e4e4e7;
+      padding: 0;
+      overflow-y: auto;
+    }
+    .settings-scroll {
+      padding: 24px 20px 18px;
+      min-height: 100vh;
+    }
+
+    /* ── Header ─────────────────────────────────────────────────────── */
+    header {
+      display: flex; align-items: center; gap: 14px;
+      margin-bottom: 22px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #1e2235;
+    }
+    .logo { font-size: 38px; line-height: 1; }
+    h1 { font-size: 20px; font-weight: 700; color: #f0f0f5; }
+    .subtitle { font-size: 11px; color: #6b7280; margin-top: 2px; letter-spacing: 0.02em; }
+
+    /* ── Sections ───────────────────────────────────────────────────── */
+    .section-label {
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.12em; color: #4ade80; margin-bottom: 8px;
+      padding-left: 2px;
+    }
+    section {
+      background: #1a1e2e; border-radius: 10px; padding: 14px 16px;
+      margin-bottom: 14px;
+      border: 1px solid #252a3a;
+    }
+
+    /* ── Inputs ──────────────────────────────────────────────────────── */
+    .field-label {
+      display: block; font-size: 11px; font-weight: 600;
+      color: #9ca3af; margin-bottom: 6px;
+    }
+    .input-row { display: flex; gap: 6px; }
+    input[type="text"], input[type="password"] {
+      flex: 1; height: 34px; padding: 0 10px;
+      border: 1.5px solid #374151; border-radius: 8px;
+      font-size: 13px; outline: none; background: #111827; color: #e4e4e7;
+      transition: border-color 0.15s;
+    }
+    input:focus { border-color: #4ade80; background: #0f172a; }
+    .icon-btn {
+      width: 34px; height: 34px; border: 1.5px solid #374151;
+      border-radius: 8px; background: #1a1e2e; cursor: pointer;
+      font-size: 14px; display: flex; align-items: center; justify-content: center;
+      color: #9ca3af;
+    }
+    .icon-btn:hover { background: #252a3a; border-color: #4ade80; }
+    .hint { font-size: 11px; color: #6b7280; margin-top: 6px; }
+    .hint a { color: #4ade80; text-decoration: none; cursor: pointer; }
+    .hint a:hover { text-decoration: underline; }
+
+    /* ── Radio group ────────────────────────────────────────────────── */
+    .radio-group { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .radio-group label {
+      display: flex; align-items: center; gap: 7px;
+      padding: 7px 10px; border: 1.5px solid #374151;
+      border-radius: 8px; cursor: pointer; font-size: 13px;
+      transition: all 0.12s; color: #d1d5db;
+    }
+    .radio-group label:hover { border-color: #4ade80; background: rgba(74,222,128,0.05); }
+    .radio-group input[type="radio"] { accent-color: #4ade80; }
+
+    /* ── Selects ────────────────────────────────────────────────────── */
+    select {
+      width: 100%; height: 34px; padding: 0 10px;
+      border: 1.5px solid #374151; border-radius: 8px;
+      font-size: 13px; background: #111827; color: #e4e4e7;
+      cursor: pointer; outline: none;
+    }
+    select:focus { border-color: #4ade80; }
+
+    /* ── Textarea ───────────────────────────────────────────────────── */
+    textarea {
+      width: 100%; min-height: 72px; padding: 10px;
+      border: 1.5px solid #374151; border-radius: 8px;
+      font-size: 13px; background: #111827; color: #e4e4e7;
+      outline: none; resize: vertical;
+      font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    }
+    textarea:focus { border-color: #4ade80; background: #0f172a; }
+
+    /* ── Checkboxes ─────────────────────────────────────────────────── */
+    .checkbox-row {
+      display: flex; align-items: center; gap: 8px;
+      cursor: pointer; padding: 4px 0; color: #d1d5db;
+    }
+    .checkbox-row + .checkbox-row { margin-top: 8px; }
+    .checkbox-row input[type="checkbox"] { accent-color: #4ade80; width: 16px; height: 16px; }
+
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    /* ── Actions ────────────────────────────────────────────────────── */
+    .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+    .btn-primary {
+      height: 36px; padding: 0 24px; background: #4ade80; color: #0f172a;
+      border: none; border-radius: 8px; font-size: 13px; font-weight: 700;
+      cursor: pointer; transition: background 0.15s;
+    }
+    .btn-primary:hover { background: #22c55e; }
+    .btn-primary:active { background: #16a34a; }
+    .btn-secondary {
+      height: 36px; padding: 0 16px; background: transparent; color: #6b7280;
+      border: 1.5px solid #374151; border-radius: 8px; font-size: 12px;
+      cursor: pointer; transition: all 0.15s;
+    }
+    .btn-secondary:hover { border-color: #ef4444; color: #ef4444; }
+
+    #status {
+      margin-top: 10px; padding: 8px 12px; border-radius: 8px;
+      font-size: 12px; text-align: center; transition: opacity 0.3s;
+    }
+    #status.hidden { opacity: 0; pointer-events: none; }
+    #status.success { background: rgba(74,222,128,0.12); color: #4ade80; }
+    #status.error   { background: rgba(239,68,68,0.12); color: #ef4444; }
+
+    /* ── About footer ──────────────────────────────────────────────── */
+    .about {
+      text-align: center; padding: 14px 0 6px;
+      border-top: 1px solid #1e2235; margin-top: 10px;
+      color: #4b5563; font-size: 11px;
+    }
+    .about strong { color: #6b7280; }
+  </style>
+</head>
+<body>
+  <div class="settings-scroll">
+    <header>
+      <div class="logo">🦕</div>
+      <div><h1>Yoshi</h1><div class="subtitle">Desktop Companion Pet &mdash; Settings</div></div>
+    </header>
+
+    <!-- AI Connection -->
+    <div class="section-label">AI Connection</div>
+    <section>
+      <label class="field-label" for="api-key">MiniMax API Key</label>
+      <div class="input-row">
+        <input type="password" id="api-key" placeholder="sk-..." autocomplete="off" spellcheck="false" />
+        <button class="icon-btn" id="toggle-key" title="Toggle visibility">👁</button>
+      </div>
+      <p class="hint">Get your key at <a id="console-link">platform.minimax.io</a> &bull; Also reads from <code style="color:#4ade80">.env</code> file</p>
+    </section>
+
+    <!-- Personality -->
+    <div class="section-label">Personality</div>
+    <section>
+      <div class="two-col">
+        <div>
+          <label class="field-label" for="mood">Mood</label>
+          <select id="mood">
+            <option value="sassy">😏  Sassy</option>
+            <option value="sweet">🥰  Sweet</option>
+            <option value="chaotic">🌀  Chaotic</option>
+            <option value="sleepy">😴  Sleepy</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="bubble-theme">Chat Theme</label>
+          <select id="bubble-theme">
+            <option value="rpg">🎮  RPG Dark</option>
+            <option value="pixel">🧩  Retro Pixel</option>
+            <option value="neon">⚡  Cyber Neon</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-top:12px;">
+        <label class="field-label" for="custom-personality">Custom Personality Instructions</label>
+        <textarea id="custom-personality" placeholder="e.g. roast me if I'm doomscrolling, hype me when coding, use gamer slang..."></textarea>
+        <p class="hint">Yoshi blends this with the selected mood when chatting.</p>
+      </div>
+    </section>
+
+    <!-- Behavior -->
+    <div class="section-label">Behavior</div>
+    <section>
+      <label class="field-label">Comment Frequency</label>
+      <div class="radio-group">
+        <label><input type="radio" name="freq" value="120" /> Every 2 min</label>
+        <label><input type="radio" name="freq" value="180" /> Every 3 min</label>
+        <label><input type="radio" name="freq" value="300" /> Every 5 min</label>
+        <label><input type="radio" name="freq" value="600" /> Every 10 min</label>
+      </div>
+      <div style="margin-top:12px;">
+        <label class="checkbox-row">
+          <input type="checkbox" id="sounds" />
+          Enable chirps &amp; sound effects
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="playful-mode" />
+          Playful tricks &amp; random nudges
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="start-login" />
+          Start Yoshi at login
+        </label>
+      </div>
+    </section>
+
+    <div class="actions">
+      <button class="btn-secondary" id="reset-btn">Reset Defaults</button>
+      <button class="btn-primary" id="save-btn">Save Settings</button>
+    </div>
+    <div id="status" class="hidden"></div>
+
+    <div class="about">
+      <strong>Yoshi Desktop Pet</strong> v1.0.0<br />
+      Built with Electron &bull; Powered by MiniMax AI
+    </div>
+  </div>
+
+  <script src="settings.js"></script>
+</body>
+</html>

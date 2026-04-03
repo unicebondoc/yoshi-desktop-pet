@@ -1,0 +1,27 @@
+{
+  "name": "yoshi-desktop-pet",
+  "version": "1.0.0",
+  "description": "Yoshi Desktop Pet — a cute AI companion dino that lives on your screen",
+  "main": "src/main/main.js",
+  "author": "lifeofmooni",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --mac",
+    "build:mac": "electron-builder --mac dmg zip",
+    "build:win": "electron-builder --win",
+    "build:linux": "electron-builder --linux",
+    "build:all": "electron-builder -mwl",
+    "pack": "electron-builder --dir --mac",
+    "postinstall": "electron-builder install-app-deps"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.27.0",
+    "dotenv": "^17.4.0",
+    "electron-store": "^7.0.3"
+  },
+  "devDependencies": {
+    "electron": "^31.0.0",
+    "electron-builder": "^24.13.3"
+  }
+}

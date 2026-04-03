@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Yoshi</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <div id="bubble-container">
+      <div id="bubble" class="hidden">
+        <div id="bubble-header">
+          <span id="bubble-name">🦕 YOSHI</span>
+          <span id="bubble-close" title="Dismiss">✕</span>
+        </div>
+        <div id="bubble-body">
+          <div id="bubble-text"></div>
+          <div id="bubble-history" aria-label="Chat history"></div>
+        </div>
+        <form id="bubble-reply-form" autocomplete="off">
+          <input id="bubble-reply-input" type="text" maxlength="200" placeholder="Say something..." />
+          <button id="bubble-reply-send" type="submit" aria-label="Send">▶</button>
+        </form>
+      </div>
+    </div>
+    <canvas id="pet-canvas"></canvas>
+  </div>
+
+  <script src="sounds.js"></script>
+  <script src="sprites.js"></script>
+  <script src="bubble.js"></script>
+  <script src="pet.js"></script>
+</body>
+</html>

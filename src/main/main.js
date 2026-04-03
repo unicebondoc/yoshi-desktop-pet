@@ -1,0 +1,370 @@
+'use strict';
+
+const { app, BrowserWindow, ipcMain, screen, shell, Menu } = require('electron');
+const path = require('path');
+try { require('dotenv').config({ path: path.join(__dirname, '../../.env') }); } catch (_) {}
+const Store = require('electron-store');
+const { setupTray } = require('./tray');
+const { getAIComment, getAIReply } = require('./ai');
+
+// ── Single instance ──────────────────────────────────────────────────────────
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) { app.quit(); process.exit(0); }
+
+// ── Hide from Dock immediately ───────────────────────────────────────────────
+if (app.dock) app.dock.hide();
+
+// ── Persistent storage ───────────────────────────────────────────────────────
+const store = new Store({
+  name: 'yoshi-config',
+  // Obfuscates on-disk config; not a substitute for keeping apiKey out of renderers.
+  encryptionKey: 'yoshi-dino-2026-secret',
+  defaults: {
+    apiKey: '',
+    commentFrequency: 180,
+    mood: 'sassy',
+    catStyle: 'classic',
+    bubbleTheme: 'rpg',
+    customPersonality: '',
+    playfulMode: true,
+    soundsEnabled: true,
+    startAtLogin: false,
+    windowX: -1,
+    windowY: -1,
+    appearanceResetDone: false,
+  },
+});
+
+function getApiKey() {
+  return process.env.MINIMAX_API_KEY || store.get('apiKey') || '';
+}
+
+/** Strip secrets before sending config to the pet overlay (untrusted renderer). */
+function storePayloadForPetRenderer() {
+  const { apiKey: _omit, ...safe } = { ...store.store };
+  return safe;
+}
+
+// ── State ────────────────────────────────────────────────────────────────────
+let petWindow = null;
+let settingsWindow = null;
+let screenshotTimeout = null;
+let companionTimeout = null;
+let lastScreenshotAt = 0;
+let conversationHistory = [];
+
+const COMPANION_LINES = [
+  'Tiny hand wave check-in. How is your focus?',
+  'Stretch break? Your shoulders look crunchy.',
+  'I see effort. Keep going, hero.',
+  'Water sip + one deep breath. Then we cook.',
+];
+
+// ── Pet window ───────────────────────────────────────────────────────────────
+const WIN_W = 300, WIN_H = 360;
+
+function createPetWindow() {
+  const primary = screen.getPrimaryDisplay().bounds;
+  const defaultX = primary.x + primary.width  - WIN_W - 24;
+  const defaultY = primary.y + primary.height - WIN_H - 24;
+
+  const savedX = store.get('windowX');
+  const savedY = store.get('windowY');
+  const winX = savedX === -1 ? defaultX : savedX;
+  const winY = savedY === -1 ? defaultY : savedY;
+
+  petWindow = new BrowserWindow({
+    x: winX, y: winY,
+    width: WIN_W, height: WIN_H,
+    transparent: true,
+    frame: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    resizable: false,
+    movable: true,
+    focusable: false,
+    roundedCorners: false,
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.js'),
+    },
+  });
+
+  petWindow.setIgnoreMouseEvents(true, { forward: true });
+  petWindow.setAlwaysOnTop(true, 'floating', 1);
+  petWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+  petWindow.loadFile(path.join(__dirname, '../renderer/index.html'));
+
+  petWindow.on('moved', () => {
+    if (!petWindow || petWindow.isDestroyed()) return;
+    const [x, y] = petWindow.getPosition();
+    store.set('windowX', x);
+    store.set('windowY', y);
+  });
+
+  petWindow.on('closed', () => { petWindow = null; });
+}
+
+function applyAppearanceReset() {
+  if (store.get('appearanceResetDone', false)) return;
+  store.set('catStyle', 'classic');
+  store.set('bubbleTheme', 'rpg');
+  store.set('appearanceResetDone', true);
+}
+
+// ── Settings window ──────────────────────────────────────────────────────────
+function createSettingsWindow() {
+  if (settingsWindow && !settingsWindow.isDestroyed()) {
+    settingsWindow.focus();
+    return;
+  }
+  settingsWindow = new BrowserWindow({
+    width: 440, height: 680,
+    title: 'Yoshi Desktop Pet Settings',
+    resizable: false, maximizable: false, minimizable: false, show: false,
+    webPreferences: {
+      nodeIntegration: false, contextIsolation: true,
+      preload: path.join(__dirname, 'settings-preload.js'),
+    },
+  });
+  if (app.dock) app.dock.show();
+  settingsWindow.loadFile(path.join(__dirname, '../settings/settings.html'));
+  settingsWindow.once('ready-to-show', () => settingsWindow.show());
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
+    if (app.dock) app.dock.hide();
+  });
+}
+
+// ── Screenshot + AI loop ─────────────────────────────────────────────────────
+async function generateComment() {
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    sendToPet('show-comment', 'Add your MiniMax API key in Settings so I can chat!');
+    return;
+  }
+
+  const now = Date.now();
+  if (now - lastScreenshotAt < 60_000) return;
+  lastScreenshotAt = now;
+
+  try {
+    const comment = await getAIComment(
+      apiKey,
+      store.get('mood', 'sassy'),
+      store.get('customPersonality', '')
+    );
+    sendToPet('show-comment', comment);
+  } catch (err) {
+    console.error('[Yoshi] AI error:', err.message);
+    sendToPet('show-comment', 'Brain lag... zzz');
+  }
+}
+
+function scheduleNextComment() {
+  if (screenshotTimeout) clearTimeout(screenshotTimeout);
+  const freq = (store.get('commentFrequency') || 180) * 1000;
+  const delay = freq * 0.5 + Math.random() * freq;
+  screenshotTimeout = setTimeout(async () => {
+    await generateComment();
+    scheduleNextComment();
+  }, delay);
+}
+
+function scheduleCompanionNudge() {
+  if (companionTimeout) clearTimeout(companionTimeout);
+  if (!store.get('playfulMode', true)) return;
+
+  const minDelay = 12 * 60 * 1000;
+  const maxDelay = 20 * 60 * 1000;
+  const delay = minDelay + Math.random() * (maxDelay - minDelay);
+
+  companionTimeout = setTimeout(() => {
+    const line = COMPANION_LINES[Math.floor(Math.random() * COMPANION_LINES.length)];
+    sendToPet('show-comment', line);
+    if (Math.random() < 0.55) sendToPet('pet-event', 'trick');
+    scheduleCompanionNudge();
+  }, delay);
+}
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function sendToPet(channel, data) {
+  if (petWindow && !petWindow.isDestroyed()) petWindow.webContents.send(channel, data);
+}
+
+// ── IPC ──────────────────────────────────────────────────────────────────────
+ipcMain.handle('get-settings', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const full = { ...store.store };
+  if (settingsWindow && !settingsWindow.isDestroyed() && win === settingsWindow) return full;
+  return storePayloadForPetRenderer();
+});
+
+ipcMain.handle('save-settings', (_, settings) => {
+  const allowed = ['apiKey', 'commentFrequency', 'mood', 'catStyle', 'bubbleTheme', 'customPersonality', 'playfulMode', 'soundsEnabled', 'startAtLogin'];
+  allowed.forEach(k => { if (settings[k] !== undefined) store.set(k, settings[k]); });
+  if (settings.startAtLogin !== undefined)
+    app.setLoginItemSettings({ openAtLogin: !!settings.startAtLogin });
+  scheduleNextComment();
+  scheduleCompanionNudge();
+  sendToPet('settings-updated', storePayloadForPetRenderer());
+  return { ok: true };
+});
+
+ipcMain.handle('open-url', (_, url) => {
+  // Only allow safe https:// URLs — block file://, custom protocols, etc.
+  if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return;
+  shell.openExternal(url);
+});
+
+ipcMain.handle('pet-reply', async (_, userText) => {
+  const text = typeof userText === 'string' ? userText.trim() : '';
+  if (!text) return 'Say something and I will chirp back.';
+
+  const apiKey = getApiKey();
+  if (!apiKey) return 'Add your MiniMax API key in Settings so I can chat!';
+
+  try {
+    conversationHistory.push({ role: 'user', content: text });
+    const reply = await getAIReply(
+      apiKey,
+      store.get('mood', 'sassy'),
+      store.get('customPersonality', ''),
+      conversationHistory.slice(-8)
+    );
+    conversationHistory.push({ role: 'assistant', content: reply });
+    if (conversationHistory.length > 12) conversationHistory = conversationHistory.slice(-10);
+    return reply;
+  } catch (err) {
+    conversationHistory.pop();
+    console.error('[Yoshi] Reply error:', err.message);
+    return 'My tiny brain glitched. Try again in a sec.';
+  }
+});
+
+// Per-pixel click-through
+ipcMain.on('set-ignore-mouse-events', (event, ignore) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (win) win.setIgnoreMouseEvents(ignore, { forward: true });
+});
+
+ipcMain.on('set-focusable', (event, focusable) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  win.setFocusable(!!focusable);
+  if (focusable) win.focus();
+});
+
+// Manual window drag from renderer
+ipcMain.on('move-window', (event, dx, dy) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  const [x, y] = win.getPosition();
+  const nextX = Math.round(x + dx);
+  const nextY = Math.round(y + dy);
+  const display = screen.getDisplayNearestPoint({ x: nextX, y: nextY }) || screen.getPrimaryDisplay();
+  const bounds = display.bounds;
+  const [ww, wh] = win.getSize();
+  const clampedX = Math.max(bounds.x, Math.min(nextX, bounds.x + bounds.width - ww));
+  const clampedY = Math.max(bounds.y, Math.min(nextY, bounds.y + bounds.height - wh));
+  win.setPosition(clampedX, clampedY);
+});
+
+// Right-click context menu on Yoshi
+ipcMain.on('show-context-menu', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win) return;
+
+  const soundsEnabled = store.get('soundsEnabled', true);
+  const mood = store.get('mood', 'sassy');
+  const catStyle = store.get('catStyle', 'classic');
+  const bubbleTheme = store.get('bubbleTheme', 'pixel');
+  const playfulMode = store.get('playfulMode', true);
+
+  const moodItems = ['sassy', 'sweet', 'chaotic', 'sleepy'].map(m => ({
+    label: { sassy: 'Sassy 😏', sweet: 'Sweet 🥰', chaotic: 'Chaotic 🌀', sleepy: 'Sleepy 😴' }[m],
+    type: 'radio', checked: mood === m,
+    click: () => { store.set('mood', m); sendToPet('settings-updated', storePayloadForPetRenderer()); },
+  }));
+
+  const styleItems = [
+    { id: 'classic', label: 'Cute Yoshi Dino 🦕' },
+    { id: 'cool',    label: 'Cool Dino 🧢' },
+    { id: 'hearts',  label: 'Friendly Dino 💖' },
+    { id: 'chaos',   label: 'Chaos Dino 🌪️' },
+  ].map(s => ({
+    label: s.label, type: 'radio', checked: catStyle === s.id,
+    click: () => { store.set('catStyle', s.id); sendToPet('settings-updated', storePayloadForPetRenderer()); },
+  }));
+
+  const bubbleThemeItems = [
+    { id: 'rpg', label: 'RPG Dark 🎮' },
+    { id: 'pixel', label: 'Retro Pixel 🧩' },
+    { id: 'neon', label: 'Cyber Neon ⚡' },
+  ].map(theme => ({
+    label: theme.label,
+    type: 'radio',
+    checked: bubbleTheme === theme.id,
+    click: () => { store.set('bubbleTheme', theme.id); sendToPet('settings-updated', storePayloadForPetRenderer()); },
+  }));
+
+  const menu = Menu.buildFromTemplate([
+    { label: '🦕  Pet Yoshi',       click: () => sendToPet('pet-event', 'pet') },
+    { label: '🏃  Zoom zoom!',      click: () => sendToPet('pet-event', 'zoom') },
+    { label: '🎬  Do a trick',      click: () => sendToPet('pet-event', 'trick') },
+    { type: 'separator' },
+    { label: 'Dino Style',         submenu: styleItems },
+    { label: 'Bubble Theme',       submenu: bubbleThemeItems },
+    { label: "Personality",        submenu: moodItems },
+    {
+      label: '🎭  Playful tricks & nudges',
+      type: 'checkbox',
+      checked: playfulMode,
+      click: (item) => {
+        store.set('playfulMode', item.checked);
+        sendToPet('settings-updated', storePayloadForPetRenderer());
+        scheduleCompanionNudge();
+      },
+    },
+    {
+      label: soundsEnabled ? '🔊  Mute sounds' : '🔇  Unmute sounds',
+      click: () => {
+        const next = !store.get('soundsEnabled', true);
+        store.set('soundsEnabled', next);
+        sendToPet('pet-event', next ? 'sounds-on' : 'sounds-off');
+      },
+    },
+    { type: 'separator' },
+    { label: '⚙️  Settings',       click: createSettingsWindow },
+    { label: '🦕  Wake Up Yoshi',  click: async () => { lastScreenshotAt = 0; await generateComment(); } },
+  ]);
+
+  menu.popup({ window: win });
+});
+
+// ── App lifecycle ─────────────────────────────────────────────────────────────
+app.whenReady().then(() => {
+  applyAppearanceReset();
+  createPetWindow();
+  setupTray(store, {
+    onWakeUp:         async () => { lastScreenshotAt = 0; await generateComment(); },
+    onOpenSettings:   createSettingsWindow,
+    onFrequencyChange:(secs) => { store.set('commentFrequency', secs); scheduleNextComment(); },
+    onMoodChange:     (mood) => { store.set('mood', mood); sendToPet('settings-updated', storePayloadForPetRenderer()); },
+    onBubbleThemeChange: (theme) => { store.set('bubbleTheme', theme); sendToPet('settings-updated', storePayloadForPetRenderer()); },
+    onTogglePlayful:  (enabled) => { store.set('playfulMode', enabled); scheduleCompanionNudge(); sendToPet('settings-updated', storePayloadForPetRenderer()); },
+    onTrick:          () => sendToPet('pet-event', 'trick'),
+    onQuit:           () => app.quit(),
+  });
+  setTimeout(scheduleNextComment, 5000);
+  setTimeout(scheduleCompanionNudge, 6000);
+});
+
+app.on('window-all-closed', () => { /* keep running as tray app */ });
+app.on('before-quit', () => {
+  if (screenshotTimeout) clearTimeout(screenshotTimeout);
+  if (companionTimeout) clearTimeout(companionTimeout);
+});
