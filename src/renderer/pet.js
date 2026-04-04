@@ -3,8 +3,10 @@ const WIN_W       = 300;
 const WIN_H       = 360;
 const DISPLAY_W   = 120;
 const DISPLAY_H   = 120;
-const WALK_SPEED  = 0.6;
-const ZOOM_SPEED  = 2.1;
+/** Idle “walk” only shuffles the sprite a little inside the window — it does not drag the window. */
+const WANDER_HALF_WIDTH = 34;
+const WALK_SPEED  = 0.42;
+const ZOOM_SPEED  = 1.15;
 const SLEEP_DELAY = 5 * 60 * 1000;
 
 const State = {
@@ -34,6 +36,17 @@ const CLICK_LINES = [
   "Tell me everything",
   "What's the tea?",
   "I'm all ears... wait, do I have ears?",
+  "What are we building today?",
+  "You working… or emotional support tabs?",
+  "Yoshi believes in you. Even if you don't. Hm hm!",
+  "Snack break? Productivity might follow. Probably.",
+  "Tiny steps still count. Even Yoshi walks slow.",
+  "We don't quit. Not our brand.",
+  "Drink water. Not optional.",
+  "Future you might smile. Probably shocked.",
+  "So many tabs. Finished how many? Hm?",
+  "Code time? Ooo, fancy human.",
+  "I'll guard the screen. You rest a sec.",
 ];
 
 const BUSY_STATES = [State.TALKING, State.REACTING, State.PETTING, State.TRICKING, State.JUMPING];
@@ -48,7 +61,10 @@ class PetController {
     this.sounds  = sounds;
 
     this.state        = State.IDLE;
-    this.x            = (WIN_W - DISPLAY_W) / 2;
+    /** Wider shuffle during zoom / startle; normal wander uses WANDER_HALF_WIDTH. */
+    this._walkIsHyper = false;
+    this._wanderCenterX = (WIN_W - DISPLAY_W) / 2;
+    this.x            = this._wanderCenterX;
     this.facingRight  = true;
     this._speed       = WALK_SPEED;
 
@@ -62,6 +78,7 @@ class PetController {
     this._jumpStartAt  = 0;
     this._yOffset = 0;
     this._lastClickLine = -1;
+    this._ttsEnabled = true;
 
     this._scheduleBehavior();
     this._loop();
@@ -70,11 +87,21 @@ class PetController {
   // ── Public ──────────────────────────────────────────────────────────────────
   showComment(text) {
     const msg = typeof text === 'string' && text.trim() ? text.trim() : '...';
-    this.bubble.show(msg);
+    this.bubble.show(msg, { autoHideMs: 30_000 });
+    this._maybeSpeak(msg);
     this._setState(State.TALKING);
     setTimeout(() => {
       if (this.state === State.TALKING) this._setState(State.IDLE);
     }, 9500);
+  }
+
+  _maybeSpeak(plainText) {
+    if (!this._ttsEnabled || !window.tyche || !window.tyche.speakPetReply) return;
+    const t = typeof plainText === 'string' ? plainText.replace(/^Yoshi:\s*/i, '').trim() : '';
+    if (!t) return;
+    window.tyche.speakPetReply(t).then((b64) => {
+      if (b64) this.bubble.playVoiceBase64(b64);
+    }).catch(() => {});
   }
 
   onClicked() {
@@ -110,7 +137,8 @@ class PetController {
 
   onZoom() {
     this.sounds.chirp();
-    this._speed = ZOOM_SPEED * 1.15;
+    this._walkIsHyper = true;
+    this._speed = ZOOM_SPEED;
     this.facingRight = Math.random() > 0.5;
     this._setState(State.WALKING);
     let bounces = 0;
@@ -121,6 +149,7 @@ class PetController {
       if (bounces >= 4) {
         clearInterval(bounceInterval);
         this._speed = WALK_SPEED;
+        this._walkIsHyper = false;
         this._setState(State.IDLE);
       }
     }, 600);
@@ -143,7 +172,7 @@ class PetController {
       this._setState(State.WALKING);
       setTimeout(() => {
         if (this.state === State.WALKING) this._setState(State.IDLE);
-      }, 1800);
+      }, 1000);
     }
   }
 
@@ -200,12 +229,14 @@ class PetController {
     this._reactionCount = 0;
     setTimeout(() => {
       this.facingRight = Math.random() > 0.5;
-      this._speed = ZOOM_SPEED;
+      this._walkIsHyper = true;
+      this._speed = ZOOM_SPEED * 0.85;
       this._setState(State.WALKING);
       setTimeout(() => {
         this._speed = WALK_SPEED;
+        this._walkIsHyper = false;
         this._setState(State.IDLE);
-      }, 1200);
+      }, 900);
     }, 400);
   }
 
@@ -285,7 +316,7 @@ class PetController {
       this._setState(State.WALKING);
       setTimeout(() => {
         if (this.state === State.WALKING) this._setState(State.IDLE);
-      }, 2500 + Math.random() * 5000);
+      }, 900 + Math.random() * 1600);
     } else if (r < 0.38) {
       this.onTrick();
     } else if (r < 0.50) {
@@ -302,8 +333,19 @@ class PetController {
     this._yOffset = 0;
     if (this.state === State.WALKING) {
       this._lastActivity = Date.now();
-      this.x = (WIN_W - DISPLAY_W) / 2;
-      window.tyche.moveWindow(this.facingRight ? this._speed : -this._speed, 0);
+      const half = this._walkIsHyper ? 26 : WANDER_HALF_WIDTH;
+      let minX = Math.max(0, this._wanderCenterX - half);
+      let maxX = Math.min(WIN_W - DISPLAY_W, this._wanderCenterX + half);
+      if (minX > maxX) [minX, maxX] = [maxX, minX];
+      this.x += this.facingRight ? this._speed : -this._speed;
+      if (this.x <= minX) {
+        this.x = minX;
+        this.facingRight = true;
+      }
+      if (this.x >= maxX) {
+        this.x = maxX;
+        this.facingRight = false;
+      }
     } else if (this.state === State.TRICKING) {
       this._lastActivity = Date.now();
       const elapsed = Date.now() - this._trickStartAt;
@@ -424,7 +466,16 @@ window.addEventListener('DOMContentLoaded', async () => {
   sounds.enabled = settings.soundsEnabled !== false;
 
   const pet = new PetController(canvas, sprites, bubble, sounds);
+  pet._ttsEnabled = settings.ttsEnabled !== false;
+  bubble.syncTtsFromSettings(settings.ttsEnabled !== false);
   setupMouse(canvas, pet);
+
+  try {
+    if (window.tyche && window.tyche.getChatHistory) {
+      const rows = await window.tyche.getChatHistory();
+      if (rows && rows.length) bubble.hydrateFromMain(rows);
+    }
+  } catch (_) {}
 
   if (window.tyche) {
     window.tyche.onShowComment(text => pet.showComment(text));
@@ -439,6 +490,10 @@ window.addEventListener('DOMContentLoaded', async () => {
       if (s.catStyle)      sprites.setStyle(s.catStyle);
       if (s.bubbleTheme)   bubble.setTheme(s.bubbleTheme);
       if (s.soundsEnabled !== undefined) sounds.enabled = s.soundsEnabled;
+      if (s.ttsEnabled !== undefined) {
+        pet._ttsEnabled = s.ttsEnabled !== false;
+        bubble.syncTtsFromSettings(s.ttsEnabled !== false);
+      }
     });
 
     window.tyche.onPetEvent(event => {

@@ -7,4 +7,6 @@ npm-debug.log*
 .env
 .env.local
 .env.*.local
+# Private AI owner profile (name, projects, goals) — never commit
+owner-context.txt
 *.pem

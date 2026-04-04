@@ -154,6 +154,48 @@
       <p class="hint">Get your key at <a id="console-link">platform.minimax.io</a> &bull; Also reads from <code style="color:#4ade80">.env</code> file</p>
     </section>
 
+    <div class="section-label" id="screen-recording-label" style="display:none;">macOS — see your screen</div>
+    <section id="screen-recording-panel" style="display:none;">
+      <p class="hint" id="screen-recording-status" style="margin-bottom:10px;"></p>
+      <p class="hint" id="screen-recording-pane-name" style="margin-bottom:8px;color:#a5b4fc;"></p>
+      <p class="hint" id="screen-recording-which-app" style="margin-bottom:10px;"></p>
+      <p class="field-label">App executable (search / match in the list)</p>
+      <pre id="screen-recording-exec" style="font-size:10px;background:#111827;padding:8px;border-radius:8px;overflow-x:auto;white-space:pre-wrap;word-break:break-all;color:#94a3b8;margin-bottom:8px;"></pre>
+      <div class="input-row">
+        <button type="button" class="btn-secondary" id="copy-exec-btn" style="flex:1;">Copy path</button>
+        <button type="button" class="btn-primary" id="open-screen-recording-btn" style="flex:1;">Open settings</button>
+      </div>
+      <p class="hint" style="margin-top:8px;">In <strong>System Settings → Privacy &amp; Security</strong>, open the page named above (Sonoma+). Use <strong>Wake Up Yoshi</strong> from the tray if the app still doesn’t appear; use <strong>+</strong> to add Electron or Yoshi manually if macOS shows it.</p>
+    </section>
+
+    <!-- n8n-claw -->
+    <div class="section-label">n8n-claw (webhook)</div>
+    <section>
+      <label class="field-label" for="n8n-mode">Integration mode</label>
+      <select id="n8n-mode">
+        <option value="off">Off — MiniMax only</option>
+        <option value="events">Events — notify n8n, replies from MiniMax</option>
+        <option value="proxy">Proxy — replies from n8n (Respond to Webhook)</option>
+      </select>
+      <p class="hint">HTTPS webhook only. Use <strong>Proxy</strong> when n8n returns JSON <code style="color:#a5b4fc">{ "reply": "..." }</code>.</p>
+      <div style="margin-top:12px;">
+        <label class="field-label" for="n8n-webhook-url">Webhook URL</label>
+        <input type="text" id="n8n-webhook-url" placeholder="https://your-n8n.example/webhook/..." autocomplete="off" spellcheck="false" />
+      </div>
+      <div style="margin-top:10px;">
+        <label class="field-label" for="n8n-secret">Webhook secret (optional)</label>
+        <div class="input-row">
+          <input type="password" id="n8n-secret" placeholder="Bearer token if your workflow checks it" autocomplete="off" spellcheck="false" />
+          <button class="icon-btn" id="toggle-n8n-secret" title="Toggle visibility">👁</button>
+        </div>
+      </div>
+      <label class="checkbox-row" style="margin-top:12px;">
+        <input type="checkbox" id="n8n-fallback" />
+        If n8n fails or returns empty, fall back to MiniMax (proxy mode)
+      </label>
+      <p class="hint">URL and secret can also be set via <code style="color:#4ade80">N8N_WEBHOOK_URL</code> / <code style="color:#4ade80">N8N_WEBHOOK_SECRET</code> in <code style="color:#4ade80">.env</code>.</p>
+    </section>
+
     <!-- Personality -->
     <div class="section-label">Personality</div>
     <section>
@@ -179,7 +221,7 @@
       <div style="margin-top:12px;">
         <label class="field-label" for="custom-personality">Custom Personality Instructions</label>
         <textarea id="custom-personality" placeholder="e.g. roast me if I'm doomscrolling, hype me when coding, use gamer slang..."></textarea>
-        <p class="hint">Yoshi blends this with the selected mood when chatting.</p>
+        <p class="hint">Yoshi blends this with the selected mood when chatting. For private facts (name, work, goals) that should not be committed to git, use <code>owner-context.txt</code> in the app folder (see <code>owner-context.example.txt</code> in the repo).</p>
       </div>
     </section>
 
@@ -197,6 +239,10 @@
         <label class="checkbox-row">
           <input type="checkbox" id="sounds" />
           Enable chirps &amp; sound effects
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="tts-enabled" />
+          MiniMax voice — speak replies (TTS, same API key)
         </label>
         <label class="checkbox-row">
           <input type="checkbox" id="playful-mode" />

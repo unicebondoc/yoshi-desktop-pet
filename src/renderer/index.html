@@ -14,11 +14,15 @@
           <span id="bubble-close" title="Dismiss">✕</span>
         </div>
         <div id="bubble-body">
-          <div id="bubble-text"></div>
-          <div id="bubble-history" aria-label="Chat history"></div>
+          <div id="bubble-text" aria-live="polite"></div>
+          <div id="bubble-history" aria-label="Chat history" hidden></div>
+          <button type="button" id="bubble-reply-hint" class="bubble-reply-hint">
+            Reply…
+          </button>
         </div>
-        <form id="bubble-reply-form" autocomplete="off">
+        <form id="bubble-reply-form" autocomplete="off" hidden>
           <input id="bubble-reply-input" type="text" maxlength="200" placeholder="Say something..." />
+          <button type="button" id="bubble-tts-toggle" aria-label="Voice on" title="MiniMax voice: on" aria-pressed="true">🔊</button>
           <button id="bubble-reply-send" type="submit" aria-label="Send">▶</button>
         </form>
       </div>

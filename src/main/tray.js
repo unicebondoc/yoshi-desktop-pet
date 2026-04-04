@@ -19,7 +19,18 @@ function buildIcon() {
   );
 }
 
-function setupTray(store, { onWakeUp, onOpenSettings, onFrequencyChange, onMoodChange, onBubbleThemeChange, onTogglePlayful, onTrick, onQuit }) {
+function setupTray(store, {
+  onWakeUp,
+  onOpenSettings,
+  onOpenScreenRecording,
+  onFrequencyChange,
+  onMoodChange,
+  onBubbleThemeChange,
+  onTogglePlayful,
+  onTrick,
+  onRefreshOverlay,
+  onQuit,
+}) {
   tray = new Tray(buildIcon());
   tray.setToolTip('Yoshi');
 
@@ -71,6 +82,12 @@ function setupTray(store, { onWakeUp, onOpenSettings, onFrequencyChange, onMoodC
         },
       },
       { type: 'separator' },
+      ...(onRefreshOverlay
+        ? [{ label: '🔄  Refresh window (if frozen)', click: onRefreshOverlay }]
+        : []),
+      ...(onOpenScreenRecording
+        ? [{ label: '🖥  Screen Recording settings…', click: onOpenScreenRecording }]
+        : []),
       { label: '⚙️  Settings', click: onOpenSettings },
       {
         label: 'Start at Login',
