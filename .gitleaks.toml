@@ -1,0 +1,16 @@
+[title]
+description = "Yoshi Desktop Pet secret scanning rules"
+
+[allowlist]
+description = "Allow example placeholders in docs and templates."
+paths = [
+  '''\.env\.example$''',
+  '''owner-context\.example\.txt$''',
+]
+
+[[rules]]
+id = "minimax-api-key"
+description = "MiniMax API key"
+regex = '''sk-[A-Za-z0-9\-_]{20,}'''
+keywords = ["sk-"]
+

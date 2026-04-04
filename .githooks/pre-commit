@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "pre-commit blocked: gitleaks is not installed."
+  echo "Install with: brew install gitleaks"
+  exit 1
+fi
+
+# Support both legacy and current gitleaks CLIs.
+help_text="$(gitleaks --help 2>&1 || true)"
+if [[ "$help_text" == *"protect"* ]]; then
+  gitleaks protect --staged --redact --config "$repo_root/.gitleaks.toml"
+else
+  gitleaks git --staged --redact --config "$repo_root/.gitleaks.toml" "$repo_root"
+fi
+

@@ -155,6 +155,8 @@ _Coming soon — add your own here!_
 - Optional `.env` is for local development; keep it out of version control.
 - n8n webhook URL and secret are stored in Settings but **not** exposed to the pet renderer over IPC.
 - **Ambient comments** and **bubble chat replies** each send a fresh downscaled JPEG of your primary display to MiniMax when Screen Recording works (and `screenshotJpegBase64` on `chat` / `ambient` events to n8n). Treat that like sharing your screen with the model. Payloads to n8n may include chat text, mood context, and the screenshot—only enable **Proxy** toward endpoints you trust.
+- A local pre-commit secret scanner is included at `.githooks/pre-commit` using `gitleaks` and `.gitleaks.toml`.
+- Install once (if needed): `brew install gitleaks && cp .githooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit`.
 
 ## Troubleshooting
 
