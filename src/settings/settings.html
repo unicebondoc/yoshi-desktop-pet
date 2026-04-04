@@ -151,7 +151,7 @@
         <input type="password" id="api-key" placeholder="sk-..." autocomplete="off" spellcheck="false" />
         <button class="icon-btn" id="toggle-key" title="Toggle visibility">👁</button>
       </div>
-      <p class="hint">Get your key at <a id="console-link">platform.minimax.io</a> &bull; Also reads from <code style="color:#4ade80">.env</code> file</p>
+      <p class="hint">Stored in your OS keychain (not config files). Leave blank to keep existing key. Get your key at <a id="console-link">platform.minimax.io</a> &bull; Also reads from <code style="color:#4ade80">.env</code> file</p>
     </section>
 
     <div class="section-label" id="screen-recording-label" style="display:none;">macOS — see your screen</div>
@@ -194,6 +194,7 @@
         If n8n fails or returns empty, fall back to MiniMax (proxy mode)
       </label>
       <p class="hint">URL and secret can also be set via <code style="color:#4ade80">N8N_WEBHOOK_URL</code> / <code style="color:#4ade80">N8N_WEBHOOK_SECRET</code> in <code style="color:#4ade80">.env</code>.</p>
+      <p class="hint">Webhook secret is stored in your OS keychain; leave blank to keep existing.</p>
     </section>
 
     <!-- Personality -->

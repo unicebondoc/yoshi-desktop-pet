@@ -502,4 +502,12 @@ async function getAIReply(apiKey, mood = 'sassy', customPersonality = '', histor
   }
 }
 
-module.exports = { getAIComment, getAIReply };
+module.exports = {
+  getAIComment,
+  getAIReply,
+  __private: {
+    sanitizeVisionGrounding,
+    trimToNaturalEnd,
+    postprocessVisionReply,
+  },
+};

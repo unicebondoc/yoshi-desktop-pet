@@ -7,6 +7,8 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
+    "test:ci": "node --test",
     "build": "electron-builder --mac",
     "build:mac": "electron-builder --mac dmg zip",
     "build:win": "electron-builder --win",
@@ -18,7 +20,8 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.27.0",
     "dotenv": "^17.4.0",
-    "electron-store": "^7.0.3"
+    "electron-store": "^7.0.3",
+    "keytar": "^7.9.0"
   },
   "devDependencies": {
     "electron": "^31.0.0",

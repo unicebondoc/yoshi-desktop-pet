@@ -21,7 +21,13 @@ document.addEventListener('DOMContentLoaded', async () => {
   let settings = {};
   try { settings = await window.tyche.getSettings(); } catch (_) {}
 
-  apiKeyInput.value = settings.apiKey || '';
+  let hasApiKey = !!settings.hasApiKey;
+  let hasN8nSecret = !!settings.hasN8nWebhookSecret;
+  let clearApiKeyRequested = false;
+  let clearN8nSecretRequested = false;
+
+  apiKeyInput.value = '';
+  if (hasApiKey) apiKeyInput.placeholder = 'Stored securely in system keychain';
 
   const freqVal   = String(settings.commentFrequency || 180);
   const freqRadio = document.querySelector(`input[name="freq"][value="${freqVal}"]`);
@@ -37,7 +43,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   n8nModeSel.value = settings.n8nMode || 'off';
   n8nWebhookUrlInput.value = settings.n8nWebhookUrl || '';
-  n8nSecretInput.value = settings.n8nWebhookSecret || '';
+  n8nSecretInput.value = '';
+  if (hasN8nSecret) n8nSecretInput.placeholder = 'Stored securely in system keychain';
   n8nFallbackChk.checked = settings.n8nFallbackToMiniMax !== false;
 
   const srLabel = document.getElementById('screen-recording-label');
@@ -106,11 +113,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     saveBtn.textContent = 'Saving…';
 
     try {
-      const result = await window.tyche.saveSettings({
-        apiKey, commentFrequency, mood, bubbleTheme,
+      const payload = {
+        commentFrequency, mood, bubbleTheme,
         customPersonality, soundsEnabled, ttsEnabled, playfulMode, startAtLogin,
-        n8nMode, n8nWebhookUrl, n8nWebhookSecret, n8nFallbackToMiniMax,
-      });
+        n8nMode, n8nWebhookUrl, n8nFallbackToMiniMax,
+      };
+      if (apiKey) payload.apiKey = apiKey;
+      if (n8nWebhookSecret) payload.n8nWebhookSecret = n8nWebhookSecret;
+      if (clearApiKeyRequested) payload.clearApiKey = true;
+      if (clearN8nSecretRequested) payload.clearN8nWebhookSecret = true;
+      const result = await window.tyche.saveSettings(payload);
+      if (apiKey) {
+        hasApiKey = true;
+        apiKeyInput.value = '';
+        apiKeyInput.placeholder = 'Stored securely in system keychain';
+      }
+      if (n8nWebhookSecret) {
+        hasN8nSecret = true;
+        n8nSecretInput.value = '';
+        n8nSecretInput.placeholder = 'Stored securely in system keychain';
+      }
+      if (clearApiKeyRequested) {
+        hasApiKey = false;
+        apiKeyInput.placeholder = 'sk-...';
+      }
+      if (clearN8nSecretRequested) {
+        hasN8nSecret = false;
+        n8nSecretInput.placeholder = 'Bearer token if your workflow checks it';
+      }
+      clearApiKeyRequested = false;
+      clearN8nSecretRequested = false;
       showStatus(result.ok ? '✓ Settings saved!' : '✗ Failed to save.', result.ok ? 'success' : 'error');
     } catch (e) {
       showStatus('✗ ' + e.message, 'error');
@@ -133,6 +165,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     n8nModeSel.value = 'off';
     n8nWebhookUrlInput.value = '';
     n8nSecretInput.value = '';
+    clearApiKeyRequested = hasApiKey;
+    clearN8nSecretRequested = hasN8nSecret;
     n8nFallbackChk.checked = true;
     const radio180 = document.querySelector('input[name="freq"][value="180"]');
     if (radio180) radio180.checked = true;

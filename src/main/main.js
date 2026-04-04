@@ -26,6 +26,12 @@ const { postToN8n, isValidN8nWebhookUrl } = require('./n8n-bridge');
 const { takeScreenshot } = require('./screenshot');
 const { openScreenRecordingSystemSettings } = require('./macos-screen-recording');
 const { synthesizeMp3 } = require('./minimax-tts');
+const {
+  ACCOUNT_API_KEY,
+  ACCOUNT_N8N_SECRET,
+  getSecret,
+  setSecret,
+} = require('./secret-store');
 
 // ── Single instance ──────────────────────────────────────────────────────────
 const gotLock = app.requestSingleInstanceLock();
@@ -44,10 +50,8 @@ if (app.dock) app.dock.hide();
 // ── Persistent storage ───────────────────────────────────────────────────────
 const store = new Store({
   name: 'yoshi-config',
-  // Obfuscates on-disk config; not a substitute for keeping apiKey out of renderers.
-  encryptionKey: 'yoshi-dino-2026-secret',
+  // Non-sensitive preferences only. Secrets are stored in OS keychain via keytar.
   defaults: {
-    apiKey: '',
     commentFrequency: 180,
     mood: 'sassy',
     catStyle: 'classic',
@@ -60,7 +64,6 @@ const store = new Store({
     windowY: -1,
     appearanceResetDone: false,
     n8nWebhookUrl: '',
-    n8nWebhookSecret: '',
     n8nMode: 'off',
     n8nFallbackToMiniMax: true,
     n8nClientId: '',
@@ -69,27 +72,70 @@ const store = new Store({
   },
 });
 
-function getApiKey() {
-  return process.env.MINIMAX_API_KEY || store.get('apiKey') || '';
+const secretState = {
+  loaded: false,
+  apiKey: '',
+  n8nWebhookSecret: '',
+};
+
+async function loadSecretsIntoCache() {
+  if (secretState.loaded) return;
+  secretState.apiKey = await getSecret(ACCOUNT_API_KEY);
+  secretState.n8nWebhookSecret = await getSecret(ACCOUNT_N8N_SECRET);
+  secretState.loaded = true;
+}
+
+async function migrateLegacySecretsFromStore() {
+  const legacyApiKey = String(store.get('apiKey') || '').trim();
+  const legacyN8nSecret = String(store.get('n8nWebhookSecret') || '').trim();
+  await loadSecretsIntoCache();
+  try {
+    if (legacyApiKey && !secretState.apiKey) {
+      await setSecret(ACCOUNT_API_KEY, legacyApiKey);
+      secretState.apiKey = legacyApiKey;
+    }
+    if (legacyN8nSecret && !secretState.n8nWebhookSecret) {
+      await setSecret(ACCOUNT_N8N_SECRET, legacyN8nSecret);
+      secretState.n8nWebhookSecret = legacyN8nSecret;
+    }
+  } catch (e) {
+    console.warn('[Yoshi] key migration failed:', e.message);
+  } finally {
+    // Remove legacy fields from config regardless, to avoid accidental future exposure.
+    if (store.has('apiKey')) store.delete('apiKey');
+    if (store.has('n8nWebhookSecret')) store.delete('n8nWebhookSecret');
+  }
+}
+
+async function getApiKey() {
+  const fromEnv = (process.env.MINIMAX_API_KEY || '').trim();
+  if (fromEnv) return fromEnv;
+  await loadSecretsIntoCache();
+  return secretState.apiKey || '';
 }
 
 /** Strip secrets before sending config to the pet overlay (untrusted renderer). */
 function storePayloadForPetRenderer() {
   const {
-    apiKey: _a,
     n8nWebhookUrl: _u,
-    n8nWebhookSecret: _s,
     ...safe
   } = { ...store.store };
-  return safe;
+  return {
+    ...safe,
+    hasApiKey: !!(process.env.MINIMAX_API_KEY || secretState.apiKey),
+    hasN8nWebhookSecret: !!(process.env.N8N_WEBHOOK_SECRET || secretState.n8nWebhookSecret),
+  };
 }
 
 function getN8nWebhookUrl() {
   return (process.env.N8N_WEBHOOK_URL || store.get('n8nWebhookUrl') || '').trim();
 }
 
-function getN8nWebhookSecret() {
-  return (process.env.N8N_WEBHOOK_SECRET || store.get('n8nWebhookSecret') || '').trim();
+async function getN8nWebhookSecret() {
+  const fromEnv = (process.env.N8N_WEBHOOK_SECRET || '').trim();
+  if (fromEnv) return fromEnv;
+  await loadSecretsIntoCache();
+  return secretState.n8nWebhookSecret || '';
 }
 
 function getN8nMode() {
@@ -119,13 +165,14 @@ function n8nContextPayload() {
   };
 }
 
-function notifyN8nEventFireForget(event, extra = {}) {
+async function notifyN8nEventFireForget(event, extra = {}) {
   const url = getN8nWebhookUrl();
   if (getN8nMode() === 'off' || !isValidN8nWebhookUrl(url)) return;
   const body = { event, ...n8nContextPayload(), ...extra };
+  const secret = await getN8nWebhookSecret();
   postToN8n({
     webhookUrl: url,
-    secret: getN8nWebhookSecret(),
+    secret,
     body,
   }).catch((e) => console.error('[Yoshi] n8n notify:', e.message));
 }
@@ -421,7 +468,7 @@ async function generateComment() {
 
   const mode = getN8nMode();
   const n8nUrl = getN8nWebhookUrl();
-  const apiKey = getApiKey();
+  const apiKey = await getApiKey();
   const mood = store.get('mood', 'sassy');
   const customPersonality = store.get('customPersonality', '');
 
@@ -466,9 +513,10 @@ async function generateComment() {
   }
 
   try {
+    const n8nSecret = await getN8nWebhookSecret();
     const { reply } = await postToN8n({
       webhookUrl: n8nUrl,
-      secret: getN8nWebhookSecret(),
+      secret: n8nSecret,
       body: {
         event: 'ambient',
         ...n8nContextPayload(),
@@ -536,13 +584,21 @@ function sendToPet(channel, data) {
 }
 
 // ── IPC ──────────────────────────────────────────────────────────────────────
-ipcMain.handle('get-settings', (event) => {
+ipcMain.handle('get-settings', async (event) => {
   const win = BrowserWindow.fromWebContents(event.sender);
+  await loadSecretsIntoCache();
   const full = { ...store.store };
+  const settingsPayload = {
+    ...full,
+    apiKey: '',
+    n8nWebhookSecret: '',
+    hasApiKey: !!(process.env.MINIMAX_API_KEY || secretState.apiKey),
+    hasN8nWebhookSecret: !!(process.env.N8N_WEBHOOK_SECRET || secretState.n8nWebhookSecret),
+  };
   if (settingsWindow && !settingsWindow.isDestroyed() && win === settingsWindow) {
-    if (process.platform !== 'darwin') return full;
+    if (process.platform !== 'darwin') return settingsPayload;
     return {
-      ...full,
+      ...settingsPayload,
       screenRecordingHelp: {
         access: systemPreferences.getMediaAccessStatus('screen'),
         listAs: app.isPackaged ? 'Yoshi Desktop Pet' : 'Electron',
@@ -554,13 +610,31 @@ ipcMain.handle('get-settings', (event) => {
   return storePayloadForPetRenderer();
 });
 
-ipcMain.handle('save-settings', (_, settings) => {
+ipcMain.handle('save-settings', async (_, settings) => {
   const allowed = [
-    'apiKey', 'commentFrequency', 'mood', 'catStyle', 'bubbleTheme', 'customPersonality',
+    'commentFrequency', 'mood', 'catStyle', 'bubbleTheme', 'customPersonality',
     'playfulMode', 'soundsEnabled', 'startAtLogin', 'ttsEnabled',
-    'n8nWebhookUrl', 'n8nWebhookSecret', 'n8nFallbackToMiniMax',
+    'n8nWebhookUrl', 'n8nFallbackToMiniMax',
   ];
   allowed.forEach(k => { if (settings[k] !== undefined) store.set(k, settings[k]); });
+  if (typeof settings.apiKey === 'string' && settings.apiKey.trim()) {
+    await setSecret(ACCOUNT_API_KEY, settings.apiKey.trim());
+    secretState.apiKey = settings.apiKey.trim();
+    secretState.loaded = true;
+  } else if (settings.clearApiKey === true) {
+    await setSecret(ACCOUNT_API_KEY, '');
+    secretState.apiKey = '';
+    secretState.loaded = true;
+  }
+  if (typeof settings.n8nWebhookSecret === 'string' && settings.n8nWebhookSecret.trim()) {
+    await setSecret(ACCOUNT_N8N_SECRET, settings.n8nWebhookSecret.trim());
+    secretState.n8nWebhookSecret = settings.n8nWebhookSecret.trim();
+    secretState.loaded = true;
+  } else if (settings.clearN8nWebhookSecret === true) {
+    await setSecret(ACCOUNT_N8N_SECRET, '');
+    secretState.n8nWebhookSecret = '';
+    secretState.loaded = true;
+  }
   if (settings.n8nMode !== undefined) {
     const m = settings.n8nMode;
     if (m === 'off' || m === 'events' || m === 'proxy') store.set('n8nMode', m);
@@ -602,7 +676,7 @@ ipcMain.handle('set-tts-enabled', (_, enabled) => {
 
 ipcMain.handle('speak-pet-reply', async (_, rawText) => {
   if (store.get('ttsEnabled', true) === false) return null;
-  const key = getApiKey();
+  const key = await getApiKey();
   if (!key) return null;
   const text = typeof rawText === 'string' ? rawText.trim() : '';
   if (!text) return null;
@@ -633,7 +707,7 @@ ipcMain.handle('pet-reply', async (_, userText) => {
 
   const mode = getN8nMode();
   const n8nUrl = getN8nWebhookUrl();
-  const apiKey = getApiKey();
+  const apiKey = await getApiKey();
 
   conversationHistory.push({ role: 'user', content: text });
   const screenImg = await captureScreenImageOrNull();
@@ -677,9 +751,10 @@ ipcMain.handle('pet-reply', async (_, userText) => {
   }
 
   try {
+    const n8nSecret = await getN8nWebhookSecret();
     const { reply } = await postToN8n({
       webhookUrl: n8nUrl,
-      secret: getN8nWebhookSecret(),
+      secret: n8nSecret,
       body: {
         event: 'chat',
         text,
@@ -820,7 +895,9 @@ ipcMain.on('show-context-menu', (event) => {
 });
 
 // ── App lifecycle ─────────────────────────────────────────────────────────────
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  await migrateLegacySecretsFromStore();
+  await loadSecretsIntoCache();
   applyAppearanceReset();
   ensureN8nClientId();
   createPetWindow();
@@ -840,7 +917,7 @@ app.whenReady().then(() => {
   });
   setTimeout(scheduleNextComment, 5000);
   setTimeout(scheduleCompanionNudge, 6000);
-  notifyN8nEventFireForget('lifecycle', { detail: 'app_ready' });
+  notifyN8nEventFireForget('lifecycle', { detail: 'app_ready' }).catch(() => {});
   if (process.platform === 'darwin') {
     setTimeout(() => {
       takeScreenshot().catch(() => {});
